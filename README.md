@@ -1,9 +1,19 @@
-# SZL Cosmos
+---
+title: SZL Cosmos
+emoji: "🌌"
+colorFrom: indigo
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+license: apache-2.0
+short_description: Public revision atlas for SZL Holdings
+---
 
-Source-review candidate for the public Hugging Face Space [SZLHOLDINGS/szl-cosmos](https://huggingface.co/spaces/SZLHOLDINGS/szl-cosmos).
+# SZL Cosmos - Public evidence atlas
 
-This restores a source-controlled version of the existing holographic visualization, with the frozen mixed-visibility lists replaced by an anonymous public-only inventory at an explicitly recorded UTC observation. The original Space app revision was 85e61197fabe3d78716fa8efbe25625745c6d9fc. The visual shader and layout are recovered from that Apache-2.0 source; no old model list or claimed live receipt feed is copied.
+An interactive, responsive three-dimensional projection of anonymous public Hub model, dataset and Space metadata. Coordinates are illustrative; colors indicate repository type. Repository counts are not counts of trained or production-qualified models.
 
-The inventory is metadata, not a count of trained or qualified models. No monetization or live runtime claims are made. The exact public membership may change after the observation. Review the generated snapshot before any deployment.
+The Python backend fetches public metadata with no credential, validates explicit visibility and immutable revision, follows bounded pagination, and serves a maximum 30-second timestamped cache. Browser views expire after at most 30 seconds. Upstream failures clear expired data, return HTTP 503 and trigger a cooldown. No frozen mixed-visibility asset list, external JavaScript CDN, live-receipt assertion or revenue claim is included.
 
-Offline checks: `python -m unittest discover -s tests -v`. Deployment remains unapproved until the container build, pinned dependency closure, browser render, current visibility, source revision and runtime readback are independently checked. The Three.js import is version-pinned but externally loaded; this candidate does not establish supply-chain or browser qualification.
+Run offline checks with `python -m unittest discover -s tests -v`. Docker uses a digest-pinned base and hash-pinned Gunicorn. Source changes and runtime deployment are distinct stages.
