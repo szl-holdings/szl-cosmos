@@ -1,41 +1,69 @@
 {
   "source": "hf://spaces/SZLHOLDINGS/szl-cosmos",
   "mirrored_at": "2026-12-08",
-  "method": "estate-wire LAP148: HF fs cat -> GitHub contents API, verbatim text mirror",
+  "repaired_at": "2026-12-09",
+  "method": "LAP148 estate-wire wrote 15-byte placeholder blobs (serialization damage); restored verbatim from the Space repo by the OUROBOROS LAP167 operational lap, 2026-12-09",
+  "fix_provenance": "branch fix/restore-szl-cosmos-20261209: byte sizes below verified against the Space repo at restore time",
   "files": [
     {
+      "path": ".github/workflows/ci.yml",
+      "bytes": 631
+    },
+    {
       "path": "Dockerfile",
-      "bytes": 15
+      "bytes": 333
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 11346
     },
     {
       "path": "README.md",
-      "bytes": 15
+      "bytes": 1463
+    },
+    {
+      "path": "WIRE.md",
+      "bytes": 435
     },
     {
       "path": "app.js",
-      "bytes": 15
+      "bytes": 4524
     },
     {
       "path": "app.py",
-      "bytes": 15
+      "bytes": 18300
     },
     {
       "path": "index.html",
-      "bytes": 15
+      "bytes": 1901
     },
     {
       "path": "requirements.txt",
-      "bytes": 15
+      "bytes": 5191
     },
     {
       "path": "style.css",
-      "bytes": 15
+      "bytes": 1977
+    },
+    {
+      "path": "tests/test_app.py",
+      "bytes": 1283
+    },
+    {
+      "path": "WIRE_MANIFEST.json",
+      "bytes": 1847
     }
+  ],
+  "known_defects_at_fix_time": [
+    "main tests/test_app.py tested the retired v2 WSGI inventory app (app.inventory/sanitize/PublicCache); replaced with tests matching the v3 Gradio app",
+    "v3 Space push (2026-12-09 10:17Z) did not update this mirror; mirror content had been 15-byte placeholders since LAP148",
+    "szl-frontier gitleaks remains red-by-design pending owner-gated EW_CLIENT_SECRET rotation (estate-wide, not this repo)"
   ],
   "skipped": [
     {
       "path": ".gitattributes",
       "reason": "HF LFS artifact, not applicable on GitHub"
     }
-  ]
+  ],
+  "alignment_receipt": "wave-logs mesh/2026-12-09/ouroboros/lap167-operational-push/"
 }
