@@ -1,4 +1,4 @@
-name: Public inventory checks
+name: Cosmos mirror checks
 on:
   pull_request:
   push:
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+      - run: pip install --require-hashes --only-binary=:all: -r requirements.txt
       - run: python -m unittest discover -s tests -v
       - run: python -m py_compile app.py
       - run: docker build -t cosmos-public-ci .
