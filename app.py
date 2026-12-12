@@ -99,12 +99,8 @@ def gauntlet_rows():
         [GAUNTLET["incumbent"] + " (INCUMBENT)", "RETAINED", GAUNTLET["incumbent_overall"], "champion"]]
 
 def probe_gateway():
-    try:
-        req = urllib.request.Request(GATEWAY, headers={"User-Agent": "szl-cosmos/3.0"})
-        with urllib.request.urlopen(req, timeout=8) as r:
-            return f"gateway LIVE — HTTP {r.status} from {GATEWAY}"
-    except Exception as e:
-        return f"gateway probe failed-closed: {type(e).__name__} — endpoint not reachable from this Space ({GATEWAY})"
+    from cosmos_readiness import probe_cosmos_gateway
+    return probe_cosmos_gateway(GATEWAY)
 
 HOLOGRAM_HTML = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
