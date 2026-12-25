@@ -60,14 +60,30 @@ class CosmosReadinessTests(unittest.TestCase):
         response.status = 200
         for payload, error in (
             (http.client.IncompleteRead(b"partial"), "IncompleteRead"),
-            (b"[" * 2000 + b"]" * 2000, "RecursionError"),
+            (b"[" * 2000 + b"]" * 2000, "nested array"),
         ):
             with self.subTest(error=error):
                 response.read.side_effect = [b'{"status":"ok"}', payload]
                 result = cosmos_readiness.probe_cosmos_gateway(lease_receipt=self.lease)
                 self.assertIn("Cosmos readiness HOLD", result)
-                self.assertIn(error, result)
+                # The recursion limit varies between runtimes. Decoding
+                # an array and refusing its shape is also a valid HOLD.
+                if error == "nested array":
+                    self.assertRegex(result, "RecursionError|Cosmos model listing")
+                else:
+                    self.assertIn(error, result)
                 self.assertNotIn("partial", result)
+
+    @patch("cosmos_readiness.urllib.request.build_opener")
+    def test_decoder_recursion_failure_holds(self, build_opener):
+        response = build_opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = b"{}"
+        with patch("cosmos_readiness.json.loads", side_effect=RecursionError("partial")):
+            result = cosmos_readiness.probe_cosmos_gateway(lease_receipt=self.lease)
+        self.assertIn("Cosmos readiness HOLD", result)
+        self.assertIn("RecursionError", result)
+        self.assertNotIn("partial", result)
 
     def test_contradictory_health_holds(self):
         for health in ({"ok": True, "status": "down"}, {"ok": False, "status": "ok"}, {"ok": 1}):
