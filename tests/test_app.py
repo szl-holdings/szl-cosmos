@@ -1,4 +1,5 @@
 import json, unittest
+from unittest.mock import patch
 import app
 
 class CosmosV3Tests(unittest.TestCase):
@@ -30,8 +31,19 @@ class CosmosV3Tests(unittest.TestCase):
     def test_baked_receipts_present(self):
         self.assertGreaterEqual(len(app.RECEIPTS_BAKED), 1)
 
-    def test_gateway_probe_fail_closed(self):
-        self.assertIsInstance(app.probe_gateway(), str)
+    @patch("cosmos_readiness._get_json")
+    def test_gateway_probe_fail_closed(self, fetch):
+        import cosmos_readiness
+        fetch.side_effect = [
+            (200, {"status": "ok"}),
+            (200, {"data": [{"id": cosmos_readiness.COSMOS_MODEL_ID}]}),
+        ]
+        result = app.probe_gateway()
+        self.assertIn("Cosmos readiness HOLD", result)
+        self.assertIn("dedicated GPU lease receipt", result)
+        self.assertEqual([args.args[0] for args in fetch.call_args_list], [
+            app.GATEWAY + "/health", app.GATEWAY + "/v1/models",
+        ])
 
 if __name__ == '__main__':
     unittest.main()
