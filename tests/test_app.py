@@ -57,15 +57,19 @@ class CosmosV3Tests(unittest.TestCase):
         fetch.side_effect = [
             (200, {"status": "ok"}),
             (200, {
-                "data": [{"id": cosmos_readiness.COSMOS_MODEL_ID}],
+                "data": [{
+                    "id": cosmos_readiness.COSMOS_MODEL_ID,
+                    "revision": cosmos_readiness.COSMOS_MODEL_SHA,
+                }],
                 # A public listing cannot supply the dedicated lease.
-                "lease_receipt": {"state": "LEASED", "owner": "cosmos", "gpu_uuid": "fixture"},
+                "lease_receipt": {
+                    "state": "LEASED", "owner": "cosmos", "gpu_uuid": "fixture",
+                    "dedicated": True, "busy": False,
+                },
             }),
         ]
         result = app.probe_gateway()
-        self.assertIn("Cosmos readiness HOLD", result)
-        self.assertIn("dedicated GPU lease receipt", result)
-        self.assertNotIn("Cosmos model listing", result)
+        self.assertEqual(result, "Cosmos readiness HOLD — missing dedicated GPU lease receipt")
         self.assertEqual([args.args[0] for args in fetch.call_args_list], [
             app.GATEWAY + "/health", app.GATEWAY + "/v1/models",
         ])
