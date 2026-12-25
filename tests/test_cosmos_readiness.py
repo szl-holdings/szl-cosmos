@@ -1,3 +1,4 @@
+import http.client
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +53,21 @@ class CosmosReadinessTests(unittest.TestCase):
             partial = self.lease.copy()
             del partial[field]
             self.assertIn("HOLD", self.probe([self.record], partial))
+
+    @patch("cosmos_readiness.urllib.request.build_opener")
+    def test_unreadable_gateway_responses_hold(self, build_opener):
+        response = build_opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        for payload, error in (
+            (http.client.IncompleteRead(b"partial"), "IncompleteRead"),
+            (b"[" * 2000 + b"]" * 2000, "RecursionError"),
+        ):
+            with self.subTest(error=error):
+                response.read.side_effect = [b'{"status":"ok"}', payload]
+                result = cosmos_readiness.probe_cosmos_gateway(lease_receipt=self.lease)
+                self.assertIn("Cosmos readiness HOLD", result)
+                self.assertIn(error, result)
+                self.assertNotIn("partial", result)
 
     def test_contradictory_health_holds(self):
         for health in ({"ok": True, "status": "down"}, {"ok": False, "status": "ok"}, {"ok": 1}):

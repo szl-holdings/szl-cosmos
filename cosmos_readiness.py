@@ -6,6 +6,7 @@ an explicit lease receipt.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import urllib.error
@@ -46,7 +47,10 @@ def probe_cosmos_gateway(
     try:
         health_status, health_body = _get_json(gateway.rstrip("/") + "/health", timeout)
         model_status, model_body = _get_json(gateway.rstrip("/") + "/v1/models", timeout)
-    except (OSError, ValueError, TypeError, urllib.error.URLError) as exc:
+    except (
+        OSError, ValueError, TypeError, urllib.error.URLError,
+        http.client.HTTPException, RecursionError,
+    ) as exc:
         return f"Cosmos readiness HOLD — gateway probe failed closed: {type(exc).__name__}"
     healthy = (
         health_status == 200 and isinstance(health_body, dict)
