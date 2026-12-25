@@ -20,3 +20,18 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m py_compile app.py
       - run: docker build -t cosmos-public-ci .
+      - name: Exercise the Gradio callback inside the packaged image
+        run: |
+          docker run --rm --network none -i -e GRADIO_ANALYTICS_ENABLED=False cosmos-public-ci python - <<'PY'
+          from unittest.mock import patch
+          import app
+          import cosmos_readiness
+
+          with patch("cosmos_readiness._get_json", side_effect=[
+              (200, {"status": "ok"}),
+              (200, {"data": [{"id": cosmos_readiness.COSMOS_MODEL_ID}]}),
+          ]) as fetch:
+              result = app.probe_gateway()
+              if fetch.call_count != 2 or "Cosmos readiness HOLD" not in result or "dedicated GPU lease receipt" not in result:
+                  raise SystemExit("Packaged callback did not enforce the missing lease")
+          PY
