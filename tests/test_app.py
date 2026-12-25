@@ -31,16 +31,41 @@ class CosmosV3Tests(unittest.TestCase):
     def test_baked_receipts_present(self):
         self.assertGreaterEqual(len(app.RECEIPTS_BAKED), 1)
 
+    def test_probe_button_wiring(self):
+        clicks = [
+            fn for fn in app.demo.fns.values()
+            if (app.probe_btn._id, "click") in fn.targets
+        ]
+        self.assertEqual(len(clicks), 1)
+        self.assertIs(clicks[0].fn, app.probe_gateway)
+        self.assertEqual(clicks[0].inputs, [])
+        self.assertEqual(clicks[0].outputs, [app.probe_out])
+
+    @patch("cosmos_readiness._get_json")
+    def test_invalid_model_list_holds_in_ui(self, fetch):
+        for data in (None, 42, False, {}, "invalid"):
+            with self.subTest(data=data):
+                fetch.side_effect = [(200, {"status": "ok"}), (200, {"data": data})]
+                result = app.probe_gateway()
+                self.assertIn("Cosmos readiness HOLD", result)
+                self.assertIn("Cosmos model listing", result)
+                self.assertIn("dedicated GPU lease receipt", result)
+
     @patch("cosmos_readiness._get_json")
     def test_gateway_probe_fail_closed(self, fetch):
         import cosmos_readiness
         fetch.side_effect = [
             (200, {"status": "ok"}),
-            (200, {"data": [{"id": cosmos_readiness.COSMOS_MODEL_ID}]}),
+            (200, {
+                "data": [{"id": cosmos_readiness.COSMOS_MODEL_ID}],
+                # A public listing cannot supply the dedicated lease.
+                "lease_receipt": {"state": "LEASED", "owner": "cosmos", "gpu_uuid": "fixture"},
+            }),
         ]
         result = app.probe_gateway()
         self.assertIn("Cosmos readiness HOLD", result)
         self.assertIn("dedicated GPU lease receipt", result)
+        self.assertNotIn("Cosmos model listing", result)
         self.assertEqual([args.args[0] for args in fetch.call_args_list], [
             app.GATEWAY + "/health", app.GATEWAY + "/v1/models",
         ])

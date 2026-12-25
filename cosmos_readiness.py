@@ -40,6 +40,8 @@ def probe_cosmos_gateway(
         health_body.get("status") == "ok" or health_body.get("ok") is True
     )
     models = model_body.get("data", []) if isinstance(model_body, dict) else []
+    if not isinstance(models, list):
+        models = []
     model_ids = {
         item.get("id") for item in models if isinstance(item, dict) and isinstance(item.get("id"), str)
     }
