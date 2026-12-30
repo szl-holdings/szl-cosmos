@@ -90,11 +90,17 @@ def probe_cosmos_gateway(
         http.client.HTTPException, RecursionError,
     ) as exc:
         return f"Cosmos readiness HOLD — gateway probe failed closed: {type(exc).__name__}"
+    # The public guard verifies the catalogue. Its HTTP 200 is not an
+    # observation of a running inference backend, even with a pinned row.
+    health = health_body if isinstance(health_body, dict) else {}
+    metadata_only = health.get("scope") == "model_metadata"
     healthy = (
-        health_status == 200 and isinstance(health_body, dict)
-        and ("ok" in health_body or "status" in health_body)
-        and health_body.get("ok", True) is True
-        and health_body.get("status", "ok") == "ok"
+        health_status == 200 and not metadata_only
+        and ("ok" in health or "status" in health)
+        and health.get("ok", True) is True
+        and health.get("status", "ok") == "ok"
+        and health.get("ready", True) is True
+        and health.get("inference_verified", True) is True
     )
     models = model_body.get("data") if isinstance(model_body, dict) else None
     valid_list = (
@@ -113,7 +119,10 @@ def probe_cosmos_gateway(
         return "Cosmos profile READY — generation and payment authorization remain unverified"
     reasons = []
     if not healthy:
-        reasons.append("backend health")
+        if metadata_only:
+            reasons.append("inference backend health (gateway reports model metadata only)")
+        else:
+            reasons.append("backend health")
     if not listed:
         reasons.append("unambiguous Cosmos model listing")
     elif not revision_ok:
