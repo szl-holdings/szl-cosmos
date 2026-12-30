@@ -23,20 +23,72 @@ class CosmosReadinessTests(unittest.TestCase):
     def setUp(self):
         self.record = {"id": cosmos_readiness.COSMOS_MODEL_ID,
                        "revision": cosmos_readiness.COSMOS_MODEL_SHA}
-        self.lease = {"state": "LEASED", "owner": "cosmos", "gpu_uuid": "gpu-1",
+        self.lease = {"state": "LEASED", "owner": "cosmos", "gpu_uuid": "GPU-1",
+                      "lease_id": "fixture", "issued_at": 100, "expires_at": 400,
                       "dedicated": True, "busy": False}
 
-    def probe(self, data, lease, health=None):
+    def probe(self, data, lease, health=None, *, observed="GPU-1", now=150):
         with patch("cosmos_readiness._get_json", side_effect=[
             (200, {"status": "ok"} if health is None else health),
             (200, {"data": data}),
-        ]):
-            return cosmos_readiness.probe_cosmos_gateway(lease_receipt=lease)
+        ]), patch('cosmos_readiness.time.time', return_value=now):
+            return cosmos_readiness.probe_cosmos_gateway(
+                lease_receipt=lease, observed_gpu_uuid=observed,
+            )
 
     def test_complete_profile_is_explicitly_scoped(self):
         actual = self.probe([self.record], self.lease)
         self.assertIn("profile READY", actual)
         self.assertIn("generation and payment authorization remain unverified", actual)
+
+    def test_observed_device_is_independent(self):
+        for observed in (None, "GPU-2", True, "gpu-1", ""):
+            with self.subTest(observed=observed):
+                result = self.probe([self.record], self.lease, observed=observed)
+                self.assertIn("HOLD", result)
+                self.assertNotIn("GPU-1", result)
+        for bad in ("gpu-1", "GPU-", "GPU-a\\b", "GPU-" + "a" * 125):
+            self.assertIn("HOLD", self.probe(
+                [self.record], self.lease | {"gpu_uuid": bad}, observed=bad,
+            ))
+
+    def test_scheduler_lifetime_and_exact_types(self):
+        for now in (100, 100.0, 399.999):
+            self.assertIn("profile READY", self.probe([self.record], self.lease, now=now))
+        for now in (99, 400, 401, -1, "100", float("nan"), float("inf"), None):
+            self.assertIn("HOLD", self.probe([self.record], self.lease, now=now))
+        for change in ({"issued_at": 99}, {"expires_at": 401}, {"issued_at": 400},
+                       {"expires_at": 99}, {"issued_at": 100.0}, {"expires_at": 400.0},
+                       {"lease_id": "  "}, {"lease_id": 1}, {"lease_id": None}):
+            self.assertIn("HOLD", self.probe([self.record], self.lease | change))
+        short = self.lease | {"issued_at": 0, "expires_at": 1}
+        self.assertIn("profile READY", self.probe([self.record], short, now=0.5))
+        for changes, now in (({"issued_at": False}, 0), ({"expires_at": True}, 0),
+                             ({}, False), ({"expires_at": 2}, True)):
+            self.assertIn("HOLD", self.probe([self.record], short | changes, now=now))
+
+    @patch("cosmos_readiness._get_json")
+    def test_lease_expires_during_model_read(self, get_json):
+        with patch("cosmos_readiness.time.time", return_value=399) as clock:
+            def fetch(url, timeout):
+                if url.endswith("/health"):
+                    return 200, {"ok": True}
+                clock.return_value = 400
+                return 200, {"data": [self.record]}
+            get_json.side_effect = fetch
+            result = cosmos_readiness.probe_cosmos_gateway(
+                lease_receipt=self.lease, observed_gpu_uuid="GPU-1",
+            )
+        self.assertIn("HOLD", result)
+
+    @patch("cosmos_readiness.urllib.request.build_opener")
+    def test_duplicate_json_keys_cannot_establish_health(self, build_opener):
+        response = build_opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        for first, second in ((b'{"ok":false,"ok":true}', b'{}'),
+                              (b'{"ok":true}', b'{"data":[{"id":"a","id":"b"}]}')):
+            response.read.side_effect = [first, second]
+            self.assertIn("ValueError", cosmos_readiness.probe_cosmos_gateway())
 
     def test_missing_revision_and_malformed_registries_hold(self):
         for data in (None, 1, {}, "bad", [1], [self.record, {}], [self.record] * 2,

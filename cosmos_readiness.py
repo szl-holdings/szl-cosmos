@@ -2,23 +2,60 @@
 
 This Space can observe the public gateway only. It cannot mint payment
 authorization or create a GPU lease, so the probe never reports READY without
-an explicit lease receipt.
+a current scheduler receipt and a separately observed GPU identifier.
 """
 from __future__ import annotations
 
 import http.client
 import json
 import re
+import time
 import urllib.error
 import urllib.request
-from typing import Mapping
 
 COSMOS_MODEL_ID = "SZLHOLDINGS/cosmos3-nano-vlm-forge-run2"
 # Keep aligned with szl-inference-gateway's CosmosProfile, never Hub HEAD.
 COSMOS_MODEL_SHA = "63ca28e1c5a82a14a0213d650ae723039e435eab"
-_GPU_UUID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$")
+_GPU_UUID = re.compile(r"GPU-[A-Za-z0-9][A-Za-z0-9._:-]{0,123}")
 COSMOS_ROUTE = "/v1/cosmos/generate"
 DEFAULT_GATEWAY = "https://inference.a-11-oy.com"
+
+
+MAX_LEASE_SECONDS = 300
+
+
+def _valid_window(issued: object, expires: object, now: object) -> bool:
+    """Match the gateway's half-open scheduler window without coercing JSON."""
+    return (
+        type(issued) is int and type(expires) is int
+        and (type(now) is int or type(now) is float)
+        and 0 < expires - issued <= MAX_LEASE_SECONDS
+        and issued <= now < expires
+    )
+
+
+def _lease_current(receipt: object, observed_gpu_uuid: object) -> bool:
+    """Only the private caller supplies the scheduler record and local device ID."""
+    if type(receipt) is not dict or type(observed_gpu_uuid) is not str:
+        return False
+    lease_id = receipt.get("lease_id")
+    return (
+        _GPU_UUID.fullmatch(observed_gpu_uuid) is not None
+        and receipt.get("gpu_uuid") == observed_gpu_uuid
+        and receipt.get("owner") == "cosmos" and receipt.get("state") == "LEASED"
+        and receipt.get("dedicated") is True and receipt.get("busy") is False
+        and type(lease_id) is str and bool(lease_id.strip())
+        and _valid_window(receipt.get("issued_at"), receipt.get("expires_at"), time.time())
+    )
+
+
+def _unique_object(pairs):
+    data = {}
+    for key, value in pairs:
+        if key in data:
+            raise ValueError("ambiguous gateway response")
+        data[key] = value
+    return data
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -32,14 +69,15 @@ def _get_json(url: str, timeout: float) -> tuple[int, object]:
         payload = response.read(65537)
         if len(payload) > 65536:
             raise ValueError("gateway response exceeds 64 KiB")
-        return response.status, json.loads(payload.decode("utf-8"))
+        return response.status, json.loads(payload.decode("utf-8"), object_pairs_hook=_unique_object)
 
 
 def probe_cosmos_gateway(
     gateway: str = DEFAULT_GATEWAY,
     *,
     timeout: float = 8.0,
-    lease_receipt: Mapping[str, object] | None = None,
+    lease_receipt: dict[str, object] | None = None,
+    observed_gpu_uuid: str | None = None,
 ) -> str:
     """Report profile evidence only. The public button has no trusted lease input."""
     if not isinstance(gateway, str) or gateway not in (DEFAULT_GATEWAY, DEFAULT_GATEWAY + "/"):
@@ -69,15 +107,8 @@ def probe_cosmos_gateway(
     # Only the exact model row's explicit immutable revision is evidence.
     # A new Hub HEAD or an alias without runtime provenance cannot substitute.
     revision_ok = listed and matching[0].get("revision") == COSMOS_MODEL_SHA
-    lease_ok = (
-        isinstance(lease_receipt, Mapping)
-        and lease_receipt.get("state") == "LEASED"
-        and lease_receipt.get("owner") == "cosmos"
-        and lease_receipt.get("dedicated") is True
-        and lease_receipt.get("busy") is False
-        and isinstance(lease_receipt.get("gpu_uuid"), str)
-        and _GPU_UUID.fullmatch(lease_receipt["gpu_uuid"]) is not None
-    )
+    # Check expiry after both reads, even if the network was slow.
+    lease_ok = _lease_current(lease_receipt, observed_gpu_uuid)
     if healthy and revision_ok and lease_ok:
         return "Cosmos profile READY — generation and payment authorization remain unverified"
     reasons = []
