@@ -52,6 +52,17 @@ class CosmosV3Tests(unittest.TestCase):
                 self.assertIn("dedicated GPU lease receipt", result)
 
     @patch("cosmos_readiness._get_json")
+    def test_public_metadata_guard_explains_each_missing_signal(self, fetch):
+        fetch.side_effect = [
+            (200, {"scope": "model_metadata", "ready": True, "inference_verified": False}),
+            (200, {"data": [{"id": "other-model"}]}),
+        ]
+        result = app.probe_gateway()
+        for part in ("HOLD", "model metadata only", "Cosmos model listing", "dedicated GPU lease"):
+            self.assertIn(part, result)
+        self.assertEqual(fetch.call_count, 2)
+
+    @patch("cosmos_readiness._get_json")
     def test_gateway_probe_fail_closed(self, fetch):
         import cosmos_readiness
         fetch.side_effect = [

@@ -269,13 +269,13 @@ with gr.Blocks(title="SZL Cosmos — Holographic Estate Showcase") as demo:
     with gr.Tab("Champion retention gauntlet"):
         gr.Markdown("Every challenger rung ever fired against the incumbent, with real measured scores. No manufactured green.")
         gr.Dataframe(value=gauntlet_rows(), headers=["rung", "verdict", "overall", "note"], interactive=False)
-    with gr.Tab("Monetized inference (x402)"):
-        gr.Markdown("The estate's x402-metered inference gateway (Cosmos3-Nano-VLM and estate models, USDC pay-per-request).")
+    with gr.Tab("Cosmos readiness"):
+        gr.Markdown("Check whether the gateway lists the pinned Cosmos model and reports backend health.")
         gw = gr.Textbox(value=GATEWAY, label="Gateway endpoint", interactive=False)
-        probe_btn = gr.Button("Probe gateway (fail-closed)")
+        probe_btn = gr.Button("Check gateway")
         probe_out = gr.Textbox(label="Probe result", interactive=False)
         probe_btn.click(probe_gateway, None, probe_out)
-        gr.Markdown("Paid calls use x402 (USDC micro-payments). Example: POST " + GATEWAY + "/v1/chat/completions")
+        gr.Markdown("This public check reads health and model metadata. It cannot confirm a dedicated GPU lease, generate output or initiate an x402 payment.")
     with gr.Tab("Proof core"):
         gr.Markdown("- Lean: lutar-lean corpus (Axle-verified theorems, SORRIES gate)\n- Rust: creusot/Why3 verification lane (verify-rust-std subset)\n- Receipts: DSSE-signed, hash-chained wave-logs - failures recorded, never hidden\n- Live mirror: SZLHOLDINGS/szl-frontier-receipts-holo (public)")
 

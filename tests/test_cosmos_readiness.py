@@ -137,6 +137,25 @@ class CosmosReadinessTests(unittest.TestCase):
         self.assertIn("RecursionError", result)
         self.assertNotIn("partial", result)
 
+    def test_metadata_is_not_runtime_health_even_with_a_lease(self):
+        health = {"service": "szl-inference-guard", "scope": "model_metadata",
+                  "ready": True, "inference_verified": False, "reason": "model_list_valid"}
+        for fields in ({}, {"ok": True}, {"status": "ok", "inference_verified": True}):
+            with self.subTest(fields=fields):
+                actual = self.probe([self.record], self.lease, {**health, **fields})
+                self.assertIn("HOLD", actual)
+                self.assertIn("model metadata only", actual)
+
+    def test_negative_and_mistyped_readiness_flags_override_ok(self):
+        for field in ("ready", "inference_verified"):
+            for flag in (False, 0, 1, "true", None):
+                with self.subTest(field=field, flag=flag):
+                    actual = self.probe([self.record], self.lease, {"status": "ok", field: flag})
+                    self.assertIn("HOLD", actual)
+                    self.assertIn("backend health", actual)
+        valid = {"ok": True, "ready": True, "inference_verified": True}
+        self.assertIn("profile READY", self.probe([self.record], self.lease, valid))
+
     def test_contradictory_health_holds(self):
         for health in ({"ok": True, "status": "down"}, {"ok": False, "status": "ok"}, {"ok": 1}):
             self.assertIn("HOLD", self.probe([self.record], self.lease, health))
